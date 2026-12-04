@@ -1,0 +1,239 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Machine Learning Recognition System</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #eef2f7;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 650px;
+            margin: 30px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px #0002;
+        }
+
+        h1 {
+            color: #243b64;
+        }
+
+        p {
+            color: #555;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            margin: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background: #1745a5;
+        }
+
+        #webcam-container {
+            margin: 20px auto;
+        }
+
+        canvas {
+            max-width: 100%;
+            border-radius: 10px;
+        }
+
+        #result {
+            margin-top: 20px;
+            font-size: 22px;
+            font-weight: bold;
+            color: #16803c;
+        }
+
+        .prediction {
+            text-align: left;
+            margin: 12px 0;
+        }
+
+        .bar {
+            height: 18px;
+            background: #e5e7eb;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        .fill {
+            height: 100%;
+            width: 0%;
+            background: #2563eb;
+            transition: width 0.2s;
+        }
+
+        #status {
+            color: #666;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Machine Learning Recognition System</h1>
+
+    <p>Teachable Machine Image Recognition Project</p>
+
+    <p>Click Start Camera to recognize objects using your trained model.</p>
+
+    <button onclick="init()">Start Camera</button>
+    <button onclick="stopCamera()">Stop Camera</button>
+
+    <div id="webcam-container"></div>
+
+    <div id="result">Waiting for camera...</div>
+
+    <div id="label-container"></div>
+
+    <p id="status">Model is ready to load.</p>
+
+</div>
+
+<script>
+    const URL =
+        "https://teachablemachine.withgoogle.com/models/r7cWFPX_wV/";
+
+    let model, webcam, running = false;
+    let animationId;
+
+    async function init() {
+        if (running) return;
+
+        try {
+            document.getElementById("status").innerText =
+                "Loading model...";
+
+            model = await tmImage.load(
+                URL + "model.json",
+                URL + "metadata.json"
+            );
+
+            const flip = true;
+
+            webcam = new tmImage.Webcam(300, 300, flip);
+
+            await webcam.setup();
+            await webcam.play();
+
+            document.getElementById("webcam-container").innerHTML = "";
+            document.getElementById("webcam-container")
+                .appendChild(webcam.canvas);
+
+            const labelContainer =
+                document.getElementById("label-container");
+
+            labelContainer.innerHTML = "";
+
+            for (let i = 0; i < model.getTotalClasses(); i++) {
+                const div = document.createElement("div");
+                div.className = "prediction";
+                div.innerHTML = `
+                    <span id="name-${i}"></span>
+                    <span id="percent-${i}"></span>
+                    <div class="bar">
+                        <div class="fill" id="bar-${i}"></div>
+                    </div>
+                `;
+                labelContainer.appendChild(div);
+            }
+
+            running = true;
+
+            document.getElementById("status").innerText =
+                "Camera is running. Recognizing...";
+
+            window.requestAnimationFrame(loop);
+
+        } catch (error) {
+            console.error(error);
+            document.getElementById("status").innerText =
+                "Error: " + error.message +
+                ". Allow camera access and check your model URL.";
+        }
+    }
+
+    async function loop() {
+        if (!running) return;
+
+        webcam.update();
+        await predict();
+
+        if (running) {
+            animationId = window.requestAnimationFrame(loop);
+        }
+    }
+
+    async function predict() {
+        const predictions = await model.predict(webcam.canvas);
+
+        predictions.sort((a, b) =>
+            b.probability - a.probability
+        );
+
+        const best = predictions[0];
+
+        document.getElementById("result").innerText =
+            "Detected: " + best.className +
+            " (" + (best.probability * 100).toFixed(1) + "%)";
+
+        predictions.forEach((p, i) => {
+            document.getElementById("name-" + i).innerText =
+                p.className;
+
+            document.getElementById("percent-" + i).innerText =
+                (p.probability * 100).toFixed(1) + "%";
+
+            document.getElementById("bar-" + i).style.width =
+                (p.probability * 100) + "%";
+        });
+    }
+
+    function stopCamera() {
+        running = false;
+
+        if (animationId) {
+            cancelAnimationFrame(animationId);
+        }
+
+        if (webcam) {
+            webcam.stop();
+        }
+
+        document.getElementById("webcam-container").innerHTML = "";
+        document.getElementById("result").innerText =
+            "Camera stopped";
+
+        document.getElementById("status").innerText =
+            "Click Start Camera to begin again.";
+    }
+</script>
+
+</body>
+</html>
